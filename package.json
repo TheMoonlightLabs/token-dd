@@ -1,0 +1,9 @@
+{
+  "name": "token-dd",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Crypto Token/DAO Due Diligence & Live Base Sepolia Wallet Tracker",
+  "scripts": {
+    "test": "node --test"
+  }
+}
