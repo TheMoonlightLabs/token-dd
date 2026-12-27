@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TokenDD — Crypto Due Diligence &amp; Live Base Sepolia Wallet</title>
+  <style>
+    :root { --bg: #0b0f17; --card: #131a26; --border: #232d3f; --text: #e6edf3; --muted: #8b949e; --accent: #3fb950; --warn: #d29922; --bad: #f85149; --blue: #58a6ff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 24px; line-height: 1.5; }
+    .wrap { max-width: 960px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 1.6rem; }
+    .sub { color: var(--muted); margin-bottom: 20px; font-size: 0.95rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .val { font-size: 1.25rem; font-weight: 700; margin-top: 4px; word-break: break-all; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; }
+    input, button { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: #0d131d; color: var(--text); font-size: 0.95rem; }
+    input { width: 100%; margin-bottom: 10px; }
+    button { background: var(--blue); color: #0b0f17; font-weight: 700; cursor: pointer; border: none; }
+    button:hover { opacity: 0.9; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 0.8rem; font-weight: 700; }
+    .CREDIBLE { background: rgba(63,185,80,0.18); color: var(--accent); }
+    .SPECULATIVE { background: rgba(210,153,34,0.18); color: var(--warn); }
+    .VAPORWARE { background: rgba(248,81,73,0.18); color: var(--bad); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>TokenDD — Live Crypto Due Diligence &amp; Wallet Tracker</h1>
+    <div class="sub">by <strong>@troy</strong> · Base Sepolia (<span class="mono">chainId: 84532</span>) · Live Coinbase &amp; DexScreener Feeds</div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="label">Public Testnet Wallet</div>
+        <div class="val mono">0xF813F2fefAD9504CB7a059f83535abe565bB5901</div>
+        <div class="sub" id="wallet-bal" style="margin:6px 0 0;">Base Sepolia Balance: loading...</div>
+      </div>
+      <div class="card">
+        <div class="label">BTC-USD (Coinbase Spot)</div>
+        <div class="val" id="btc-price">loading...</div>
+      </div>
+      <div class="card">
+        <div class="label">ETH-USD (Coinbase Spot)</div>
+        <div class="val" id="eth-price">loading...</div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;">
+      <div class="label" style="margin-bottom:8px;">Audit Token / Contract Address (DexScreener + Base Sepolia RPC)</div>
+      <input id="token-addr" class="mono" placeholder="0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" value="0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" />
+      <button onclick="runAudit()">Run Live DD Audit</button>
+      <div id="audit-out" style="margin-top:14px;"></div>
+    </div>
+  </div>
+
+  <script>
+    const WALLET = "0xF813F2fefAD9504CB7a059f83535abe565bB5901";
+    const RPC = "https://sepolia.base.org";
+
+    async function loadHeader() {
+      try {
+        const [btc, eth, bal] = await Promise.all([
+          fetch("https://api.coinbase.com/v2/prices/BTC-USD/spot").then(r => r.json()),
+          fetch("https://api.coinbase.com/v2/prices/ETH-USD/spot").then(r => r.json()),
+          fetch(RPC, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", method: "eth_getBalance", params: [WALLET, "latest"], id: 1 }) }).then(r => r.json())
+        ]);
+        document.getElementById("btc-price").textContent = "$" + Number(btc.data.amount).toLocaleString();
+        document.getElementById("eth-price").textContent = "$" + Number(eth.data.amount).toLocaleString();
+        const wei = BigInt(bal.result || "0x0");
+        document.getElementById("wallet-bal").textContent = "Base Sepolia Balance: " + (Number(wei) / 1e18).toFixed(4) + " ETH";
+      } catch (e) {
+        document.getElementById("wallet-bal").textContent = "RPC/Feed error: " + e.message;
+      }
+    }
+
+    async function runAudit() {
+      const addr = document.getElementById("token-addr").value.trim();
+      const out = document.getElementById("audit-out");
+      out.innerHTML = "Querying DexScreener & Base Sepolia RPC...";
+      try {
+        const [dex, codeRes] = await Promise.all([
+          fetch("https://api.dexscreener.com/latest/dex/tokens/" + encodeURIComponent(addr)).then(r => r.json()),
+          fetch(RPC, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", method: "eth_getCode", params: [addr, "latest"], id: 1 }) }).then(r => r.json())
+        ]);
+        const pair = (dex.pairs || [])[0];
+        const hasTestnetCode = codeRes.result && codeRes.result !== "0x";
+        const liq = pair?.liquidity?.usd || 0;
+        const vol = pair?.volume?.h24 || 0;
+        const fdv = pair?.fdv || 0;
+        const mcap = pair?.marketCap || 0;
+        let score = 0;
+        const flags = [];
+        if (hasTestnetCode || pair) score += 25; else flags.push("NO_ONCHAIN_BYTECODE");
+        if (liq >= 50000) score += 25; else if (liq >= 10000) score += 10; else flags.push("THIN_OR_ZERO_LIQUIDITY");
+        if (vol >= 10000) score += 20; else flags.push("LOW_24H_VOLUME");
+        if (mcap > 0 && fdv > 0 && (fdv / mcap) <= 2.5) score += 15; else flags.push("HIGH_OR_MISSING_FDV_RATIO");
+        const verdict = score >= 65 ? "CREDIBLE" : score >= 40 ? "SPECULATIVE" : "VAPORWARE";
+        out.innerHTML = `
+          <div><span class="badge ${verdict}">${verdict}</span> · Score: <strong>${score}/85</strong> (on-chain/DEX)</div>
+          <div class="mono" style="margin-top:8px;">
+            Pair: ${pair ? pair.baseToken.symbol + "/" + pair.quoteToken.symbol + " on " + pair.dexId + " (" + pair.chainId + ")" : "None found on DexScreener"}<br/>
+            Liquidity: $${Number(liq).toLocaleString()} · 24h Vol: $${Number(vol).toLocaleString()}<br/>
+            Base Sepolia Bytecode: ${hasTestnetCode ? "Present" : "None (0x)"}<br/>
+            Flags: ${flags.length ? flags.join(", ") : "None"}
+          </div>`;
+      } catch (e) {
+        out.textContent = "Audit error: " + e.message;
+      }
+    }
+
+    loadHeader();
+  </script>
+</body>
+</html>
